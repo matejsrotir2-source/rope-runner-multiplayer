@@ -2433,6 +2433,26 @@ const COCK=(function(){const g=new THREE.Group(),wheel=new THREE.Group();
  const screen=bx(0.36,0.2,0.03,black,0,-0.32,0.73),glow=bx(0.32,0.16,0.01,new THREE.MeshBasicMaterial({color:0x1d5c8f}),0,-0.32,0.71);
  const vents=[-0.75,-0.18,0.18,0.75].map(x=>bx(0.14,0.06,0.02,black,x,-0.45,0.665));
  return {g,wheel,dash,hood,roof,pil,paint,cv,tex,panel,hump,last:'',hid:null,steer:0};})();
+// navigace na středovém displeji: mapa + šipka a vzdálenost k cíli
+function drawNav(){
+ const now=performance.now();if(now-(COCK.navT||0)<200)return;COCK.navT=now;
+ if(!COCK.nav){const cv=document.createElement('canvas');cv.width=480;cv.height=276;const tex=new THREE.CanvasTexture(cv);
+  const o=new THREE.Mesh(new THREE.PlaneGeometry(0.4,0.23),new THREE.MeshBasicMaterial({map:tex}));o.position.set(0,-0.31,0.69);o.rotation.y=Math.PI;COCK.g.add(o);COCK.nav={cv,tex};}
+ const c=COCK.nav.cv.getContext('2d');c.fillStyle='#0b1424';c.fillRect(0,0,480,276);
+ c.drawImage($('mm'),0,0,480,264);
+ const t=WP.p?{p:WP.p}:currentTarget();
+ c.fillStyle='rgba(5,10,18,.82)';c.fillRect(0,200,480,76);c.textAlign='left';c.fillStyle='#fff';
+ if(!t){c.font='bold 30px sans-serif';c.fillText('Navigace: není zadaný cíl',20,248);}
+ else{
+  if(P.pos.x<=3000&&t.p.x<=3000){const x=(t.p.x-MB.x0)/(MB.x1-MB.x0)*480,y=(t.p.z+MB.z)/(2*MB.z)*264;c.fillStyle='#ff3b6b';c.beginPath();c.arc(x,Math.min(y,192),10,0,7);c.fill();}
+  const q=!drv&&RIDE&&MP.players.get(RIDE.id),yaw=drv?car.yaw:q?q.yaw:P.yaw,dx=t.p.x-P.pos.x,dz=t.p.z-P.pos.z;
+  const rel=Math.atan2(Math.sin(Math.atan2(dx,dz)-yaw),Math.cos(Math.atan2(dx,dz)-yaw)); // kladné = doleva
+  c.save();c.translate(46,238);c.rotate(-rel);c.fillStyle='#35e0ff';c.beginPath();c.moveTo(0,-30);c.lineTo(22,4);c.lineTo(8,4);c.lineTo(8,28);c.lineTo(-8,28);c.lineTo(-8,4);c.lineTo(-22,4);c.closePath();c.fill();c.restore();
+  const d=Math.hypot(dx,dz),a=Math.abs(rel);c.fillStyle='#fff';c.font='bold 38px sans-serif';c.fillText(d<1000?Math.round(d)+' m':(d/1000).toFixed(1)+' km',92,234);
+  c.font='24px sans-serif';c.fillText(a<0.35?'Pokračuj rovně':a>2.4?'Otoč se':rel>0?'Zahni doleva':'Zahni doprava',92,264);
+ }
+ COCK.nav.tex.needsUpdate=true;
+}
 function drawDash(){
  const v=drv?Math.round(Math.hypot(P.vel.x,P.vel.z)*3.6):null,hp=drv?Math.ceil(car.hp):null,nit=drv&&car.nitro?(car.gtr?'∞':Math.round((car.nit==null?1:car.nit)*100)+'%'):'';
  const key=v+'|'+hp+'|'+nit;if(key===COCK.last)return;COCK.last=key;
@@ -2459,7 +2479,7 @@ function cockpitCam(dt){
  const eye=m.localToWorld(new V3(sx,e[1],sz));
  // kokpit je vždy kolem předních sedadel, natočený stejně jako auto
  COCK.g.visible=true;COCK.g.quaternion.copy(m.quaternion);COCK.g.position.copy(m.localToWorld(new V3(0,e[1],e[2])));
- const dx=e[0];COCK.wheel.position.x=dx;COCK.panel.position.x=COCK.hump.position.x=dx;drawDash();
+ const dx=e[0];COCK.wheel.position.x=dx;COCK.panel.position.x=COCK.hump.position.x=dx;drawDash();drawNav();
  COCK.pil.forEach(o=>o.position.x=o.userData.sd*(dx+0.48));
  COCK.hood.visible=k!=='heli';
  const col=m.userData.paint||(m.children[0]&&m.children[0].material);if(col&&col.color)COCK.paint.color.copy(col.color);
@@ -3063,7 +3083,7 @@ function spawnGWmap(){
 spawnGWmap();
 // ===== MERCEDES-BENZ GLE COUPÉ: jen pro Kubu a Matýska (spawner Auta 🚘) =====
 const GLECOL=[['Obsidián černá',0x0d0e10],['Polar bílá',0xf2f2f2],['Selenit šedá',0x6b6f75],['Diamantová stříbrná',0xb7bbc1],['Rubínová červená',0x7b1e2b],['Námořní modrá',0x1d2f55],['Hnědá Dakota',0x4a3628]],GLE={v:null,c:0};
-const canGLE=()=>isCreator||(isHelper&&String(curName).toLowerCase()==='kuba');
+const canGLE=()=>isCreator||(isHelper&&['kuba','denisa'].includes(String(curName).toLowerCase()));
 let GLE_G=null;
 function makeGLE(){
  const g=new THREE.Group(),S=(c,r,m)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
@@ -3759,12 +3779,29 @@ function seasonInit(){
  const set=i=>{SEASON.i=i;if(!cache[i])cache[i]={g:recolor(grass0,GR[i]),l:recolor(leaf0,LF[i])};
   groundMat.map=cache[i].g;T.leafMat.map=cache[i].l;T.coreMat.color.setRGB(...CORE[i]);GTUFT.mesh.material.color.setRGB(...TUFT[i]);GTUFT.mesh.visible=i!==3;
   pts.visible=PC[i]!==null;if(pts.visible)pm.color.setHex(PC[i]);btn.textContent=names[i];try{localStorage.setItem('rr3d_season',i);}catch(_){}};
- SEASON={i:1,pts,geo,pos,N,set,btn};
+ // vánoční stromek v centru (jen v zimě) – na nejbližším volném místě u středu mapy
+ const xmas=new THREE.Group(),balls=[];
+ {let bx=0,bz=0;search:for(let r=0;r<=60;r+=4)for(let k=0;k<16;k++){const x=Math.cos(k*Math.PI/8)*r,z=Math.sin(k*Math.PI/8)*r;if(!blocked(x,z,6)){bx=x;bz=z;break search;}}
+  xmas.position.set(bx,HGT(bx,bz),bz);
+  const add=(geo,m,x,y,z)=>{const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);o.castShadow=true;xmas.add(o);return o;};
+  const L=c=>new THREE.MeshLambertMaterial({color:c}),B=c=>new THREE.MeshBasicMaterial({color:c});
+  add(new THREE.CylinderGeometry(0.6,0.8,2,10),L(0x5a3a1e),0,1,0);
+  const green=L(0x14602e),tiers=[[5,4.5,3.8],[4,4,6.2],[3,3.6,8.5],[2,3.2,10.6]]; // [poloměr, výška, střed]
+  tiers.forEach(t=>add(new THREE.ConeGeometry(t[0],t[1],20),green,0,t[2],0));
+  const cols=[0xff2a2a,0xffd23f,0x35a8ff,0xff4fd8,0xffffff],bg=new THREE.SphereGeometry(0.22,10,8),bm=cols.map(B);
+  tiers.forEach((t,j)=>{const n=14-j*2;for(let k=0;k<n;k++){const a=k/n*Math.PI*2+j*0.4,f=k%2?0.2:0.5,r=t[0]*(1-f)+0.12;balls.push(add(bg,bm[(k+j)%5],Math.cos(a)*r,t[2]-t[1]/2+t[1]*f,Math.sin(a)*r));}});
+  const star=add(new THREE.OctahedronGeometry(0.75),B(0xffd700),0,12.7,0);star.scale.y=1.4;xmas.userData.star=star;
+  [[0xd62828,3,1.2],[0x1d4ed8,-2.6,2.2],[0x2a9d4a,1,-3.3],[0xc9962a,-2,-2.6]].forEach(g=>{add(new THREE.BoxGeometry(1.1,0.9,1.1),L(g[0]),g[1],0.45,g[2]);add(new THREE.BoxGeometry(1.14,0.94,0.22),L(0xffffff),g[1],0.45,g[2]);});
+  scene.add(xmas);}
+ SEASON={i:1,pts,geo,pos,N,set,btn,xmas,balls};
  btn.onclick=e=>{e.stopPropagation();set((SEASON.i+1)%4);toast('Roční období: '+names[SEASON.i],1400);};
  let i=1;try{const v=localStorage.getItem('rr3d_season');if(v!==null&&+v>=0&&+v<4)i=+v;}catch(_){}set(i);
 }
 function seasonUpdate(dt){
- if(!SEASON)seasonInit();const S=SEASON;if(!S.pts.visible)return;
+ if(!SEASON)seasonInit();const S=SEASON;
+ S.xmas.visible=S.i===3;
+ if(S.i===3){const t=performance.now()/1000;S.balls.forEach((b,i)=>b.scale.setScalar(Math.sin(t*3+i*1.7)>0?1.15:0.8));S.xmas.userData.star.rotation.y=t;}
+ if(!S.pts.visible)return;
  const p=S.pos,fall=S.i===3?3:1.4,t=performance.now()/1000;
  for(let i=0;i<S.N;i++){p[i*3+1]-=fall*dt;p[i*3]+=Math.sin(t+i)*dt*0.8;if(p[i*3+1]<0)p[i*3+1]+=25;}
  S.geo.attributes.position.needsUpdate=true;S.pts.position.set(camera.position.x,Math.max(0,camera.position.y-10),camera.position.z);
@@ -3784,6 +3821,71 @@ setInterval(()=>{
   SEASON.btn.hidden=true;
  }
 },500);
+// ===== Točící se kola – všechna auta (moje, NPC i ostatních hráčů) =====
+const SPOKE=new THREE.BoxGeometry(0.03,1,0.07),SPOKEM=new THREE.MeshLambertMaterial({color:0xd5d8de});
+// ===== Realističtější auta: odrazy na laku a sklech, stín pod autem, ráfky, detaily =====
+const CARFX={env:null,mats:new Set(),shadow:null,night:-1};
+function carFxAssets(){
+ const mk=(w,h,fn)=>{const c=document.createElement('canvas');c.width=w;c.height=h;fn(c.getContext('2d'),w,h);return new THREE.CanvasTexture(c);};
+ // "okolí" pro odrazy: obloha, horizont, silueta domů, zem
+ const sky=mk(512,256,(g,w,h)=>{const gr=g.createLinearGradient(0,0,0,h);[[0,'#5d93d6'],[0.42,'#cfe4f7'],[0.5,'#ffffff'],[0.52,'#6b6f66'],[1,'#2c2e2a']].forEach(q=>gr.addColorStop(q[0],q[1]));g.fillStyle=gr;g.fillRect(0,0,w,h);
+  g.fillStyle='#7d8590';for(let x=0;x<w;x+=34)g.fillRect(x,128-10-((x*37)%23),22,12+((x*37)%23));
+  g.fillStyle='#fff';[60,230,400].forEach(x=>g.fillRect(x,40,50,14));});
+ sky.mapping=THREE.EquirectangularReflectionMapping;
+ const pm=new THREE.PMREMGenerator(renderer);CARFX.env=pm.fromEquirectangular(sky).texture;pm.dispose();sky.dispose();
+ const sh=mk(64,128,(g)=>{g.filter='blur(7px)';g.fillStyle='rgba(0,0,0,.75)';g.fillRect(12,14,40,100);});
+ CARFX.shadow=new THREE.MeshBasicMaterial({map:sh,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2});
+ CARFX.shGeo=new THREE.PlaneGeometry(3,6.2).rotateX(-Math.PI/2);
+ CARFX.plate=new THREE.MeshBasicMaterial({map:mk(256,56,(g,w,h)=>{g.fillStyle='#f4f4f4';g.fillRect(0,0,w,h);g.fillStyle='#1747a6';g.fillRect(0,0,26,h);g.fillStyle='#111';g.font='bold 40px sans-serif';g.textAlign='center';g.fillText('RR 3D 2026',141,43);})});
+ CARFX.chrome=new THREE.MeshStandardMaterial({color:0xd5d8de,roughness:0.18,metalness:0.95});
+ CARFX.black=new THREE.MeshStandardMaterial({color:0x0b0c0e,roughness:0.5,metalness:0.4});
+ CARFX.ring=new THREE.TorusGeometry(1,0.07,8,28).rotateY(Math.PI/2);CARFX.hub=new THREE.CylinderGeometry(0.075,0.075,0.05,14).rotateZ(Math.PI/2);
+}
+function carDetail(g){
+ if(!CARFX.env)carFxAssets();
+ g.traverse(o=>{const m=o.isMesh&&o.material;if(!m||!m.isMeshStandardMaterial||m===GM.tire||CARFX.mats.has(m)||(m.metalness<0.2&&m.roughness>0.5))return;
+  m.envMap=CARFX.env;m.envMapIntensity=0.9;m.needsUpdate=true;CARFX.mats.add(m);CARFX.night=-1;});
+ const add=(geo,mat,x,y,z)=>{const o=new THREE.Mesh(geo,mat);o.position.set(x,y,z);g.add(o);return o;};
+ const first=g.children[0];
+ // obyčejné auto je nejjednodušší, dostane zrcátka, kliky, spáry dveří, masku a SPZ
+ if(first&&first.isMesh&&first.geometry===carGeo().body){
+  const paint=first.material,bx=(w,h,d,m,x,y,z)=>add(new THREE.BoxGeometry(w,h,d),m,x,y,z);
+  [-1,1].forEach(sd=>{bx(0.18,0.04,0.07,CARFX.black,sd*0.98,1.08,0.85);bx(0.2,0.15,0.1,paint,sd*1.12,1.13,0.84);
+   [0.85,-0.15,-1.0].forEach(z=>bx(0.012,0.6,0.015,CARFX.black,sd*0.925,0.7,z));
+   [0.05,-0.8].forEach(z=>bx(0.03,0.045,0.18,CARFX.chrome,sd*0.935,0.9,z));
+   bx(0.08,0.1,2.0,CARFX.black,sd*0.9,0.38,0);});
+  bx(0.8,0.2,0.05,CARFX.black,0,0.66,2.4);bx(0.84,0.025,0.06,CARFX.chrome,0,0.78,2.4);
+  add(new THREE.PlaneGeometry(0.52,0.12),CARFX.plate,0,0.45,2.425);
+  add(new THREE.PlaneGeometry(0.52,0.12),CARFX.plate,0,0.62,-2.455).rotation.y=Math.PI;
+ }
+ const sm=add(CARFX.shGeo,CARFX.shadow,0,0.07,0);g.userData.blob=sm;
+}
+// v noci odrazy ztmavnou
+function carFxNight(){if(Math.abs(NIGHTK-CARFX.night)<0.02)return;CARFX.night=NIGHTK;CARFX.mats.forEach(m=>m.envMapIntensity=0.9-0.75*Math.max(0,NIGHTK));}
+function wheelsInit(g){
+ const tires=[],list=[];carDetail(g);g.traverse(o=>{if(o.isMesh&&o.material===GM.tire&&o.geometry.type==='CylinderGeometry')tires.push(o);});
+ for(const t of tires){
+  const own=t.parent!==g,node=own?t.parent:t,x=node.position.x,r=t.geometry.parameters.radiusTop;
+  if(Math.abs(x)<0.8)continue; // rezerva na zadních dveřích se netočí
+  if(own){list.push({o:node,r});continue;}
+  // na hladkém kole by otáčení nebylo vidět, proto přidám paprsky
+  const sp=new THREE.Group();sp.position.copy(t.position);
+  for(let k=0;k<3;k++){const m=new THREE.Mesh(SPOKE,SPOKEM);m.position.x=Math.sign(x)*(t.geometry.parameters.height/2+0.025);m.scale.y=r*1.25;m.rotation.x=k*Math.PI/3;sp.add(m);}
+  const face=Math.sign(x)*(t.geometry.parameters.height/2+0.03),ring=new THREE.Mesh(CARFX.ring,CARFX.chrome),hub=new THREE.Mesh(CARFX.hub,CARFX.chrome);
+  ring.position.x=hub.position.x=face;ring.scale.set(1,r*0.66,r*0.66);sp.add(ring,hub);
+  g.add(sp);list.push({o:sp,r});
+ }
+ return g.userData.wheels={list,x:g.position.x,z:g.position.z,a:0};
+}
+function wheelSpin(g){
+ if(!g)return;const w=g.userData.wheels||wheelsInit(g);if(g.userData.blob)g.userData.blob.visible=g.position.y-HGT(g.position.x,g.position.z)<0.5;
+ const dx=g.position.x-w.x,dz=g.position.z-w.z;w.x=g.position.x;w.z=g.position.z;
+ const d=dx*Math.sin(g.rotation.y)+dz*Math.cos(g.rotation.y); // dopředu +, couvání −
+ if(!d||Math.abs(d)>20||!w.list.length)return; // skok = teleport / respawn
+ // při vysoké rychlosti omezit krok, aby se kola opticky netočila pozpátku
+ w.a+=Math.max(-0.45,Math.min(0.45,d/w.list[0].r));for(const q of w.list)q.o.rotation.x=w.a;
+}
+function wheelsUpdate(){carFxNight();for(const v of VEH)if(!v.heli)wheelSpin(v.g);for(const q of MP.players.values())if(q.car&&q.veh&&q.veh.k!=='heli')wheelSpin(q.car);}
 function todUpdate(dt){
  if(TOD.auto){TOD.h=(TOD.h+dt*TOD_SPD[TOD.auto])%24;TOD.to=TOD.h;TOD.dirty=true;}
  else{const dl=(TOD.to-TOD.h+24)%24;if(dl>0.001&&dl<23.999){TOD.h=(TOD.h+Math.min(dl,dt*14))%24;TOD.dirty=true;}else if(TOD.h!==TOD.to){TOD.h=TOD.to;TOD.dirty=true;}}
@@ -3828,7 +3930,7 @@ function loop(now){
  requestAnimationFrame(loop);
  const raw=(now-last)/1000;last=now;adaptRes(raw);SDT+=(Math.min(0.033,raw)-SDT)*0.4;const dt=SDT;time+=dt;
  if(!paused){godF();if(drv&&!GAR.ph){carPhysics(dt);banDrive(dt);}godF();vehUpdate(dt);godF();shopUpdate();if(drv||RIDE){}else{physics(dt/2);physics(dt/2);}missionUpdate(dt);combat(dt);}
- garUpdate(dt);poseHero(dt);mpTick(now,dt);updateCamera(dt);animateWorld(dt,time);HUDT+=dt;if(HUDT>0.05){HUDT=0;hud();}drawOv();
+ garUpdate(dt);poseHero(dt);mpTick(now,dt);updateCamera(dt);wheelsUpdate();animateWorld(dt,time);HUDT+=dt;if(HUDT>0.05){HUDT=0;hud();}drawOv();
  seasonUpdate(dt);todUpdate(dt);HK.cull(camera.position.x,camera.position.z);grassUpdate(dt);sun.target.position.copy(P.pos);sun.position.copy(P.pos).add(SUNOFF);
  (SKYOBJ||(SKYOBJ=scene.getObjectByName('sky'))).position.copy(camera.position);
  fxUpdate(dt);
@@ -3839,7 +3941,7 @@ function loop(now){
 // Změna hesla: v konzoli prohlížeče spusť  sha256('jmeno:heslo')  a výsledek vlož do CREATOR_HASH.
 const CREATOR_NAME='matysek';
 // Helper účty: jméno (malými písmeny) -> sha256('jmeno:heslo')
-const HELPERS={nazik:'08c137af19c0378d10007a5dd524d59797e635b178260d4b7356df3cb2384a22',kuba:'ef4afa1b05cac2c2623a0a5c422d29a2d4f52e9586e2f1bb2cd7374b2020c68c',havri:'28ee7e946f3327ebc742948b5e4cbf5cab072b0605631f58a0a01b4ed7fd4253'};
+const HELPERS={denisa:'f25e5d43cdd6e1fcc9548c8cc4128d1428fd79a7a375be88b3a06ca9416b1a52',nazik:'08c137af19c0378d10007a5dd524d59797e635b178260d4b7356df3cb2384a22',kuba:'ef4afa1b05cac2c2623a0a5c422d29a2d4f52e9586e2f1bb2cd7374b2020c68c',havri:'28ee7e946f3327ebc742948b5e4cbf5cab072b0605631f58a0a01b4ed7fd4253'};
 const isHelperName=n=>Object.prototype.hasOwnProperty.call(HELPERS,String(n).toLowerCase());
 const CREATOR_HASH='3e27c7ca3f5bd42636e743e906278057ee13f8791fbf086bb72ba178fa1f8bfe';
 function sha256(str){

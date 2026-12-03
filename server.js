@@ -46,6 +46,7 @@ function loadGame(cb) {
 // ===== Claude 🤖 v herním mobilu – jen pro vývojáře (Matýsek, Kuba) =====
 // Klíč se NIKDY neposílá do hry: nastav proměnnou prostředí ANTHROPIC_API_KEY (volitelně CLAUDE_MODEL).
 const DEV_HASHES = {
+  denisa: process.env.DENISA_HASH || 'f25e5d43cdd6e1fcc9548c8cc4128d1428fd79a7a375be88b3a06ca9416b1a52',
   [ADMIN_NAME]: ADMIN_HASH,
   kuba: process.env.KUBA_HASH || 'ef4afa1b05cac2c2623a0a5c422d29a2d4f52e9586e2f1bb2cd7374b2020c68c'
 };
@@ -601,7 +602,7 @@ wss.on('connection', ws => {
 
       // auto, ve kterém hráč právě jede (vidí ho ostatní)
       const v = m.veh;
-      if (v && typeof v === 'object' && VEH_KINDS.includes(v.k) && (v.k !== 'gtr' || p.admin || p.gtrOk) && (v.k !== 'gle' || p.admin || titleKey(p.name) === 'kuba')) {
+      if (v && typeof v === 'object' && VEH_KINDS.includes(v.k) && (v.k !== 'gtr' || p.admin || p.gtrOk) && (v.k !== 'gle' || p.admin || ['kuba', 'denisa'].includes(titleKey(p.name)))) {
         const pt = Number(v.pt);
         p.veh = {
           k: v.k,
