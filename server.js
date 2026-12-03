@@ -22,6 +22,7 @@ const TITLES_FILE = path.join(__dirname, 'titles.json');
 let TITLES = {};
 try { TITLES = JSON.parse(fs.readFileSync(TITLES_FILE, 'utf8')) || {}; } catch {}
 const saveTitles = () => { try { fs.writeFileSync(TITLES_FILE, JSON.stringify(TITLES)); } catch (e) { console.error('titles.json:', e.message); } };
+const WORLD = {}; // období a denní doba podle místnosti (nastavuje admin)
 const NODRIVE = new Set(); // jména hráčů se zakázaným řízením (do restartu serveru)
 const titleKey = n => String(n || '').toLowerCase();
 
@@ -411,6 +412,7 @@ wss.on('connection', ws => {
       p.gtrOk = false; // GT-R se povoluje jen dočasně (do odpojení)
       if (p.noDrive) sendTo(ws, { type: 'grant', kind: 'drive', value: false });
       if ((SPRAYS[p.room] || []).length) sendTo(ws, { type: 'spraylog', list: SPRAYS[p.room] });
+      if (WORLD[p.room]) sendTo(ws, WORLD[p.room]);
       broadcast();
 
     } else if (m.type === 'auth' && p.joined) {
@@ -456,6 +458,14 @@ wss.on('connection', ws => {
       if (list.length > 800) list.shift();
       for (const [tws, t] of clients) {
         if (t.joined && t !== p && t.room === p.room) sendTo(tws, item);
+      }
+
+    } else if (m.type === 'world' && p.admin && p.joined) {
+      const season = Number(m.season), h = Number(m.h), auto = Number(m.auto);
+      if (![0, 1, 2, 3].includes(season) || !(h >= 0 && h <= 24) || !Number.isInteger(auto) || auto < 0 || auto > 10) return;
+      const w = WORLD[p.room] = { type: 'world', season, h, auto };
+      for (const [tws, t] of clients) {
+        if (t.joined && t !== p && t.room === p.room) sendTo(tws, w);
       }
 
     } else if (m.type === 'spraycls' && p.admin) {
